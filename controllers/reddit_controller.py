@@ -19,6 +19,9 @@ class RedditController:
     def reddit_items_to_dataframe(items) -> pd.DataFrame:
         rows = []
 
+        # זמן האיסוף בפועל - חשוב לדאשבורד כדי להראות שהמידע עדכני
+        scraped_at = pd.Timestamp.now()
+
         for item in items:
             rows.append({
                 "item_id": item.item_id,
@@ -29,7 +32,8 @@ class RedditController:
                 "full_text": item.full_text(),
                 "score": item.score,
                 "num_comments": item.num_comments,
-                "permalink": item.permalink
+                "permalink": item.permalink,
+                "scraped_at": scraped_at
             })
 
         return pd.DataFrame(rows)
