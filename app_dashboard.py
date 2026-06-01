@@ -41,11 +41,21 @@ def main():
 
         st.markdown("---")
 
+        view.show_text_quality(data["text_quality"])
+
+        st.markdown("---")
+
         view.show_charts(data)
 
         st.markdown("---")
 
-        view.show_top_posts(data["top_risky_posts"])
+        view.show_wordcloud(data["wordcloud_text"])
+
+        st.markdown("---")
+
+        view.show_urgency_queue(data["urgency_queue"])
+
+        st.markdown("---")
 
         view.show_raw_data(data["df"])
 

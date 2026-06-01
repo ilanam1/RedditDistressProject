@@ -9,7 +9,7 @@ from views.console_view import ConsoleView
 class RedditController:
     """
     Controller שמנהל את כל התהליך:
-    Selenium -> CSV -> Model -> Predictions CSV
+    Selenium -> CSV -> Deep Learning Model -> Predictions CSV
     """
 
     def __init__(self):
@@ -19,30 +19,43 @@ class RedditController:
     def reddit_items_to_dataframe(items) -> pd.DataFrame:
         rows = []
 
-        # זמן האיסוף בפועל - חשוב לדאשבורד כדי להראות שהמידע עדכני
+        # זמן האיסוף בפועל - זה רק מתי אנחנו אספנו את הנתון
         scraped_at = pd.Timestamp.now()
 
         for item in items:
+            # המרה בטוחה של זמן פרסום הפוסט
+            post_created_at = pd.to_datetime(
+                item.post_created_at,
+                errors="coerce",
+                utc=True
+            )
+
+            # הסרת timezone כדי שה-CSV וה-Pandas יעבדו חלק
+            if pd.notna(post_created_at):
+                post_created_at = post_created_at.tz_convert(None)
+
             rows.append({
                 "item_id": item.item_id,
                 "source_type": item.source_type,
                 "subreddit": item.subreddit,
+                "author": item.author if item.author else "unknown",
                 "title": item.title,
                 "text": item.text,
                 "full_text": item.full_text(),
                 "score": item.score,
                 "num_comments": item.num_comments,
                 "permalink": item.permalink,
+                "post_created_at": post_created_at,
                 "scraped_at": scraped_at
             })
 
         return pd.DataFrame(rows)
 
     def collect_with_selenium(
-            self,
-            subreddits,
-            total_limit=500,
-            output_path="data/reddit_raw.csv"
+        self,
+        subreddits,
+        total_limit=500,
+        output_path="data/reddit_raw.csv"
     ):
         """
         אוסף פוסטים מ-Reddit בעזרת Selenium.
@@ -79,7 +92,7 @@ class RedditController:
         output_path="data/reddit_predictions.csv"
     ):
         """
-        טוען את קובץ Reddit שנאסף ומריץ עליו את המודל.
+        טוען את קובץ Reddit שנאסף ומריץ עליו את מודלי ה-Deep Learning החדשים.
         """
 
         self.view.show_message("Loading Reddit CSV...")
@@ -92,12 +105,15 @@ class RedditController:
         if "full_text" not in df.columns:
             raise ValueError("CSV must contain a full_text column.")
 
-        self.view.show_message("Loading saved models...")
+        self.view.show_message("Loading Deep Learning models...")
 
         predictor = PredictionService(
-            binary_model_path="saved_models/best_binary_distress_model_hybrid.pkl",
-            type_model_path="saved_models/best_distress_type_model_hybrid.pkl",
-            keyword_rules_path="saved_models/hybrid_keyword_rules.pkl"
+            binary_model_path="saved_models/best_binary_distress_model_dl.keras",
+            type_model_path="saved_models/best_distress_type_model_dl.keras",
+            tokenizer_path="saved_models/dl_tokenizer.pkl",
+            max_len=250,
+            distress_threshold=0.5,
+            type_threshold=0.5
         )
 
         predictions = []
