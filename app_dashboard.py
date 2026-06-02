@@ -2,11 +2,15 @@ import streamlit as st
 
 from controllers.dashboard_controller import DashboardController
 from views.dashboard_view import DashboardView
+from services.task_store import TaskStore
 
 
 def main():
     view = DashboardView()
     controller = DashboardController()
+
+    # רשימת המעקב — נטענת מהקובץ אם קיים, נשמרת בין הפעלות
+    task_store = TaskStore("follow_up_tasks.json")
 
     view.setup_page()
 
@@ -37,27 +41,8 @@ def main():
     if controller.has_predictions_file():
         data = controller.load_dashboard_data()
 
-        view.show_kpis(data["kpis"])
-
-        st.markdown("---")
-
-        view.show_text_quality(data["text_quality"])
-
-        st.markdown("---")
-
-        view.show_charts(data)
-
-        st.markdown("---")
-
-        view.show_wordcloud(data["wordcloud_text"])
-
-        st.markdown("---")
-
-        view.show_urgency_queue(data["urgency_queue"])
-
-        st.markdown("---")
-
-        view.show_raw_data(data["df"])
+        # פריסה מאורגנת בטאבים — KPIs למעלה, השאר מחולק ללשוניות
+        view.show_dashboard(data, task_store=task_store)
 
     else:
         st.info(

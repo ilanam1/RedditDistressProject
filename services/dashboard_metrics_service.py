@@ -498,7 +498,8 @@ class DashboardMetricsService:
             "num_comments",
             "score",
             "reason",
-            "permalink"
+            "permalink",
+            "post_created_at"
         ]
 
         available_columns = [col for col in columns_to_show if col in temp.columns]

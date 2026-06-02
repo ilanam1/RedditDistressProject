@@ -26,7 +26,7 @@ class PredictionService:
         binary_model_path: str = "saved_models/best_binary_distress_model_dl.keras",
         type_model_path: str = "saved_models/best_distress_type_model_dl.keras",
         tokenizer_path: str = "saved_models/dl_tokenizer.pkl",
-        max_len: int = 250,
+        max_len: int = 200,
         distress_threshold: float = 0.65,
         type_threshold: float = None,
         suicidal_model_threshold: float = 0.985,

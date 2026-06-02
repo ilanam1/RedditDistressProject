@@ -163,7 +163,7 @@ class RedditController:
             binary_model_path="saved_models/best_binary_distress_model_dl.keras",
             type_model_path="saved_models/best_distress_type_model_dl.keras",
             tokenizer_path="saved_models/dl_tokenizer.pkl",
-            max_len=250,
+            max_len=200,
             distress_threshold=0.65,
             suicidal_model_threshold=0.985,
             direct_signal_distress_threshold=0.45
