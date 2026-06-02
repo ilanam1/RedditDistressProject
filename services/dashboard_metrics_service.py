@@ -42,7 +42,8 @@ class DashboardMetricsService:
             "num_comments",
             "is_distress",
             "distress_probability",
-            "type_confidence"
+            "type_confidence",
+            "threshold_used"
         ]
 
         for col in numeric_columns:
@@ -60,7 +61,7 @@ class DashboardMetricsService:
             )
 
         if "distress_probability" in df.columns:
-            df["risk_level"] = df["distress_probability"].apply(self._risk_level)
+            df["risk_level"] = df.apply(self._risk_level_from_row, axis=1)
         else:
             df["risk_level"] = "Unknown"
 
@@ -69,17 +70,42 @@ class DashboardMetricsService:
         return df
 
     @staticmethod
-    def _risk_level(probability: float) -> str:
+    def _risk_level_from_row(row) -> str:
+        """
+        Risk level חכם יותר:
+        - אם הפוסט Neutral, לא נסמן אותו High רק בגלל הסתברות פנימית.
+        - Suicidal מקבל רמת סיכון גבוהה.
+        - Depression מחושב בזהירות לפי הסתברות.
+        """
+
         try:
-            probability = float(probability)
+            probability = float(row.get("distress_probability", 0))
         except Exception:
             return "Unknown"
 
-        if probability >= 0.85:
-            return "Very High"
-        if probability >= 0.65:
+        predicted_type = str(row.get("predicted_type", "")).lower()
+        is_distress = int(row.get("is_distress", 0))
+
+        if is_distress == 0 or predicted_type == "neutral":
+            if probability >= 0.75:
+                return "Medium"
+            return "Low"
+
+        if predicted_type == "suicidal":
+            if probability >= 0.75:
+                return "Very High"
             return "High"
-        if probability >= 0.40:
+
+        if predicted_type == "depression":
+            if probability >= 0.90:
+                return "High"
+            if probability >= 0.70:
+                return "Medium"
+            return "Low"
+
+        if probability >= 0.90:
+            return "High"
+        if probability >= 0.70:
             return "Medium"
 
         return "Low"
@@ -100,38 +126,40 @@ class DashboardMetricsService:
     @staticmethod
     def _calculate_urgency_score(row) -> float:
         """
-        ציון שימושי יותר מהסתברות בלבד.
-
-        הרעיון:
-        - הסתברות מצוקה גבוהה מעלה דחיפות.
-        - suicidal מקבל משקל גבוה יותר.
-        - הרבה תגובות מעלות חשיבות כי הפוסט מקבל חשיפה.
-        - פוסט בלי תגובות אבל עם סיכון גבוה גם חשוב, כי אולי המשתמש לא קיבל מענה.
+        ציון דחיפות שמבוסס על:
+        - האם יש מצוקה בפועל
+        - סוג הסיווג
+        - הסתברות המודל
+        - תגובות/ניקוד
         """
 
         probability = float(row.get("distress_probability", 0))
         predicted_type = str(row.get("predicted_type", "")).lower()
+        is_distress = int(row.get("is_distress", 0))
         comments = float(row.get("num_comments", 0))
         score = float(row.get("score", 0))
 
-        urgency = probability * 70
+        if is_distress == 0 or predicted_type == "neutral":
+            return round(min(probability * 30, 35), 2)
+
+        urgency = probability * 55
 
         if predicted_type == "suicidal":
-            urgency += 20
+            urgency += 35
         elif predicted_type == "depression":
             urgency += 12
 
         if comments >= 50:
-            urgency += 8
+            urgency += 6
         elif comments >= 10:
+            urgency += 4
+        elif comments == 0 and probability >= 0.75:
             urgency += 5
-        elif comments == 0 and probability >= 0.65:
-            urgency += 7
 
         if score >= 100:
-            urgency += 5
-        elif score < 2 and probability >= 0.65:
             urgency += 4
+        elif score < 2 and probability >= 0.75:
+            urgency += 3
 
         return round(min(urgency, 100), 2)
 
@@ -278,12 +306,6 @@ class DashboardMetricsService:
         return result
 
     def get_author_risk_summary(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        ניתוח לפי משתמשים:
-        לא חושף מידע אישי אמיתי מעבר ל-author של Reddit שכבר ציבורי בפוסט.
-        שימושי לדאשבורד כי הוא מראה אם יש משתמשים שחוזרים כמה פעמים עם סיכון גבוה.
-        """
-
         required = {"author", "item_id", "is_distress", "distress_probability", "urgency_score"}
 
         if not required.issubset(df.columns):
@@ -324,7 +346,7 @@ class DashboardMetricsService:
             if row["posts_count"] >= 2 and row["avg_urgency"] >= 70:
                 return "Repeated high-risk authors"
             if row["max_probability"] >= 0.85:
-                return "One very high-risk post"
+                return "One high-confidence post"
             if row["distress_posts"] > 0:
                 return "At least one distress post"
             return "No distress detected"
@@ -341,11 +363,6 @@ class DashboardMetricsService:
         return result
 
     def get_post_freshness_distribution(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        ניתוח לפי זמן פרסום הפוסט עצמו.
-        אם post_created_at לא קיים, נחזיר DataFrame ריק.
-        """
-
         if "post_created_at" not in df.columns:
             return pd.DataFrame(columns=["freshness_bucket", "count"])
 
@@ -384,10 +401,6 @@ class DashboardMetricsService:
         return result
 
     def get_risk_by_post_hour(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        ניתוח שימושי לפי שעת פרסום הפוסט, לא שעת איסוף.
-        """
-
         if "post_created_at" not in df.columns:
             return pd.DataFrame(columns=["post_hour", "avg_probability", "posts_count"])
 
@@ -413,12 +426,16 @@ class DashboardMetricsService:
         return result.sort_values("post_hour")
 
     def get_engagement_response_gap(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        מזהה פוסטים עם סיכון גבוה אבל מעט תגובות.
-        זה שימושי כי אלו פוסטים שאולי לא קיבלו מספיק יחס מהקהילה.
-        """
-
-        required = {"title", "subreddit", "author", "predicted_type", "distress_probability", "num_comments", "score", "urgency_score"}
+        required = {
+            "title",
+            "subreddit",
+            "author",
+            "predicted_type",
+            "distress_probability",
+            "num_comments",
+            "score",
+            "urgency_score"
+        }
 
         if not required.issubset(df.columns):
             return pd.DataFrame()
@@ -427,7 +444,7 @@ class DashboardMetricsService:
 
         temp["response_gap"] = temp.apply(
             lambda row: "High risk / low response"
-            if row["distress_probability"] >= 0.65 and row["num_comments"] <= 3
+            if row["urgency_score"] >= 70 and row["num_comments"] <= 3
             else "Normal response",
             axis=1
         )
@@ -477,6 +494,7 @@ class DashboardMetricsService:
             "predicted_type",
             "distress_probability",
             "type_confidence",
+            "threshold_used",
             "num_comments",
             "score",
             "reason",
@@ -529,7 +547,8 @@ class DashboardMetricsService:
             "him", "them", "been", "were", "will", "one", "has", "had",
             "too", "very", "really", "also", "because", "into", "than",
             "then", "over", "more", "most", "some", "any", "every", "did",
-            "does", "doing", "make", "made", "much", "many", "even"
+            "does", "doing", "make", "made", "much", "many", "even",
+            "reddit", "post", "people", "someone", "something", "anything"
         }
 
         words = [
@@ -540,12 +559,8 @@ class DashboardMetricsService:
         counter = Counter(words)
 
         return pd.DataFrame(counter.most_common(top_n), columns=["word", "count"])
-    def get_wordcloud_text(self, df: pd.DataFrame) -> str:
-        """
-        מחזיר טקסט נקי עבור Word Cloud.
-        מתבסס רק על פוסטים שסווגו כמצוקה כדי שהענן יהיה רלוונטי לבעיה.
-        """
 
+    def get_wordcloud_text(self, df: pd.DataFrame) -> str:
         if "full_text" not in df.columns:
             return ""
 
@@ -563,10 +578,7 @@ class DashboardMetricsService:
             .astype(str)
         ).lower()
 
-        # ניקוי קישורים
         text = re.sub(r"http\S+|www\S+", " ", text)
-
-        # השארת אותיות ורווחים בלבד
         text = re.sub(r"[^a-zA-Z\s]", " ", text)
 
         words = text.split()

@@ -51,6 +51,56 @@ class RedditController:
 
         return pd.DataFrame(rows)
 
+    @staticmethod
+    def get_distress_threshold_by_subreddit(subreddit: str) -> float:
+        """
+        מחזיר סף מצוקה לפי סוג ה-subreddit.
+
+        הרעיון:
+        - בקהילות כלליות כמו work/school יש הרבה תלונות רגילות,
+          לכן נשתמש בסף גבוה יותר כדי להפחית False Positives.
+        - בקהילות רגשיות/נפשיות נשתמש בסף רגיש יותר כדי לא לפספס מצוקה.
+        - בקהילות לא ידועות נשתמש בסף ביניים.
+        """
+
+        subreddit = str(subreddit).lower().strip()
+
+        mental_health_subreddits = {
+            "depression",
+            "mentalhealth",
+            "mentalhealthsupport",
+            "offmychest",
+            "trueoffmychest",
+            "anxiety",
+            "lonely",
+            "sad",
+            "self",
+            "vent",
+            "rant",
+            "suicidewatch"
+        }
+
+        general_subreddits = {
+            "work",
+            "jobs",
+            "career",
+            "careerguidance",
+            "school",
+            "college",
+            "askreddit",
+            "teenagers",
+            "relationships",
+            "advice"
+        }
+
+        if subreddit in mental_health_subreddits:
+            return 0.55
+
+        if subreddit in general_subreddits:
+            return 0.80
+
+        return 0.65
+
     def collect_with_selenium(
         self,
         subreddits,
@@ -92,7 +142,7 @@ class RedditController:
         output_path="data/reddit_predictions.csv"
     ):
         """
-        טוען את קובץ Reddit שנאסף ומריץ עליו את מודלי ה-Deep Learning החדשים.
+        טוען את קובץ Reddit שנאסף ומריץ עליו את מודלי ה-Deep Learning.
         """
 
         self.view.show_message("Loading Reddit CSV...")
@@ -107,13 +157,16 @@ class RedditController:
 
         self.view.show_message("Loading Deep Learning models...")
 
+        # כאן אנחנו יוצרים את המודל פעם אחת בלבד.
+        # הסף של distress ישתנה בכל שורה לפי subreddit.
         predictor = PredictionService(
             binary_model_path="saved_models/best_binary_distress_model_dl.keras",
             type_model_path="saved_models/best_distress_type_model_dl.keras",
             tokenizer_path="saved_models/dl_tokenizer.pkl",
             max_len=250,
-            distress_threshold=0.5,
-            type_threshold=0.5
+            distress_threshold=0.65,
+            suicidal_model_threshold=0.985,
+            direct_signal_distress_threshold=0.45
         )
 
         predictions = []
@@ -122,8 +175,15 @@ class RedditController:
 
         for index, row in df.iterrows():
             text = str(row["full_text"])
+            subreddit = str(row.get("subreddit", ""))
 
-            prediction = predictor.predict_text(text)
+            # סף דינמי לפי הקהילה שממנה הפוסט הגיע
+            dynamic_threshold = self.get_distress_threshold_by_subreddit(subreddit)
+
+            prediction = predictor.predict_text(
+                text=text,
+                distress_threshold_override=dynamic_threshold
+            )
 
             predictions.append({
                 "is_distress": prediction["is_distress"],
@@ -131,7 +191,8 @@ class RedditController:
                 "distress_probability": prediction["distress_probability"],
                 "predicted_type": prediction["predicted_type"],
                 "type_confidence": prediction["type_confidence"],
-                "reason": prediction["reason"]
+                "reason": prediction["reason"],
+                "threshold_used": prediction["threshold_used"]
             })
 
             if (index + 1) % 50 == 0:
