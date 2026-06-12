@@ -394,8 +394,8 @@ class DashboardView:
             fresh = data["post_freshness_distribution"]
             if not fresh.empty:
                 fig = px.bar(fresh, x="freshness_bucket", y="count", text="count",
-                             title="Post Freshness Distribution", color="count",
-                             color_continuous_scale=purple_seq)
+                             title="Post Freshness Distribution",
+                             color_discrete_sequence=['#4B0082'])
                 fig.update_traces(textposition="outside")
                 fig.update_layout(xaxis_title="Post Age", yaxis_title="Number of Posts",
                                   coloraxis_showscale=False)
@@ -422,8 +422,8 @@ class DashboardView:
             seg = data["author_segments"]
             if not seg.empty:
                 fig = px.bar(seg, x="segment", y="count", text="count",
-                             title="Author Risk Segments", color="count",
-                             color_continuous_scale=purple_seq)
+                             title="Author Risk Segments",
+                             color_discrete_sequence=['#4B0082'])
                 fig.update_traces(textposition="outside")
                 fig.update_layout(xaxis_title="Author Segment", yaxis_title="Number of Authors",
                                   coloraxis_showscale=False)
@@ -465,7 +465,7 @@ class DashboardView:
         if not cw.empty:
             fig = px.bar(cw, x="word", y="count", text="count",
                          title="Most Common Words in Posts Classified as Distress",
-                         color="count", color_continuous_scale=purple_seq)
+                         color_discrete_sequence=['#4B0082'])
             fig.update_traces(textposition="outside")
             fig.update_layout(xaxis_title="Word", yaxis_title="Count", coloraxis_showscale=False)
             st.plotly_chart(self._style_fig(fig, 430), use_container_width=True)
